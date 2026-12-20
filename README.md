@@ -9,7 +9,8 @@ A file-router Expo app (Expo Router) that sends consent-gated events with `@bivr
 3. **Screens by route.** `useScreenTracking(usePathname(), useSegments())` in the root layout: `(tabs)/index`, then `listing/[id]` with `path` `/listing/42` or `/listing/43`.
 4. **A flag.** `useFlag("home_hero", "control")` reads the variant once personalization is granted.
 5. **Delivery when the app is closed.** `lib/background.ts` registers an OS background task that calls `backgroundFlush` with the app's stored consent.
-6. **Sessions.** Every event of a run carries one `context.sessionId`; a restart inside 30 minutes keeps it.
+6. **Push token.** `lib/push.ts` registers the install's token with `setPushToken(bv, token, "expo")` after the person allows notifications (Settings tab).
+7. **Sessions.** Every event of a run carries one `context.sessionId`; a restart inside 30 minutes keeps it.
 
 ## Run
 
