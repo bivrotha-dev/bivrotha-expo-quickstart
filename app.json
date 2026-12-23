@@ -4,7 +4,6 @@
     "slug": "bivrotha-expo-quickstart",
     "scheme": "bivrothaexpo",
     "version": "1.0.0",
-    "newArchEnabled": true,
     "plugins": ["expo-router", ["@bivrotha/react-native", { "propertyKey": "bvp_..." }]],
     "experiments": { "typedRoutes": true }
   }
