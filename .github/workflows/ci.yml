@@ -1,0 +1,66 @@
+name: ci
+on:
+  push: { branches: [main, "ci/**"] }
+  pull_request:
+  schedule: [{ cron: "0 6 * * 1" }]
+permissions: { contents: read }
+jobs:
+  # compat.json is the SDK's list of tested Expo SDKs (tools/sdk-ci/overlay.py copies it in).
+  matrix:
+    runs-on: ubuntu-latest
+    outputs: { include: "${{ steps.m.outputs.include }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - id: m
+        run: >-
+          node -e 'const c=require("./compat.json"),i=[];
+          for(const e of c.expo.slice(-3))for(const a of e.newArch)i.push({sdk:e.sdk,arch:a});
+          console.log("include="+JSON.stringify(i))' >> "$GITHUB_OUTPUT"
+  # The current and the previous Expo SDKs: this app aligned to each one, checked and bundled with
+  # Metro and Hermes for iOS and Android, with the New Architecture in each state the SDK supports.
+  export:
+    needs: matrix
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: { include: "${{ fromJson(needs.matrix.outputs.include) }}" }
+    name: "export (Expo SDK ${{ matrix.sdk }}, New Architecture ${{ matrix.arch && 'on' || 'off' }})"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install --no-audit --no-fund
+      - run: npm install --no-audit --no-fund "expo@^${{ matrix.sdk }}.0.0"
+      - run: npx expo install --fix
+      - run: npx expo-doctor
+      - run: npx tsc --noEmit
+      - name: New Architecture ${{ matrix.arch && 'on' || 'off' }}
+        run: >-
+          node -e 'const f=require("fs"),a=JSON.parse(f.readFileSync("app.json","utf8"));
+          a.expo.newArchEnabled=${{ matrix.arch }};f.writeFileSync("app.json",JSON.stringify(a,null,2))'
+      - run: npx expo export --platform ios --platform android
+  # The calls the app makes (consent, track, flush), run in Node with in-memory storage, against the sandbox
+  # property: the event must reach the edge as a test event. Skipped (not failed) when the secrets are absent.
+  sandbox:
+    runs-on: ubuntu-latest
+    env:
+      BIVROTHA_SANDBOX_PROPERTY: ${{ secrets.BIVROTHA_SANDBOX_PROPERTY }}
+      BIVROTHA_SANDBOX_SECRET: ${{ secrets.BIVROTHA_SANDBOX_SECRET }}
+      BIVROTHA_SANDBOX_PUBLIC_KEY: ${{ secrets.BIVROTHA_SANDBOX_PUBLIC_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install --no-audit --no-fund
+      - name: sandbox (event status test)
+        run: |
+          [ -n "$BIVROTHA_SANDBOX_SECRET" ] || { echo "no sandbox secrets (a fork, or none set): skipped"; exit 0; }
+          node --import ./.github/sandbox-hook.mjs scripts/sandbox.mjs
+          node .github/sandbox-check.mjs verify
+  package-links:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node .github/check-links.mjs --package .
